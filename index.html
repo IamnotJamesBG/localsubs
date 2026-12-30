@@ -1,0 +1,1457 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browser-local ASS to SRT conversion with styled output, overlap review, and optional reviewed AI humanization through a server-side proxy.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'">
+  <title>LocalSub — local ASS to SRT with optional reviewed AI</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --bg: #0c1018;
+  --panel: #131a26;
+  --panel-2: #182231;
+  --line: #283649;
+  --muted: #96a5b8;
+  --text: #eef4fb;
+  --accent: #8ce6c1;
+  --accent-strong: #5ed3a7;
+  --accent-ink: #092b22;
+  --blue: #93b8ff;
+  --warning: #f5c77e;
+  --danger: #ff9e9e;
+  --radius: 18px;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 82% -10%, #1b3440 0, transparent 34rem), var(--bg); color: var(--text); line-height: 1.5; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); }
+.shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 25px 0; gap: 20px; }
+.brand { display: flex; align-items: center; gap: 11px; font-weight: 750; letter-spacing: -.02em; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #527263; border-radius: 10px; color: var(--accent); background: #162a28; font-size: 19px; }
+.local-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid #315347; border-radius: 999px; color: var(--accent); background: #14271f; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #8ce6c11a; }
+.hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 50px; align-items: end; padding: 55px 0 42px; }
+.eyebrow { margin: 0 0 13px; color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+h1 { max-width: 700px; margin: 0; font-size: clamp(36px, 5vw, 62px); line-height: 1.04; letter-spacing: -.055em; font-weight: 760; }
+.hero-copy { max-width: 630px; margin: 20px 0 0; color: var(--muted); font-size: 17px; }
+.privacy-card { padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: #131d27cc; }
+.privacy-card h2 { margin: 0 0 7px; font-size: 16px; }
+.privacy-card p { margin: 0; color: var(--muted); font-size: 13px; }
+.privacy-list { list-style: none; display: grid; gap: 9px; margin: 17px 0 0; padding: 0; font-size: 13px; color: #c6d5e3; }
+.privacy-list li::before { content: "✓"; color: var(--accent); margin-right: 8px; }
+.workspace { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 20px; align-items: start; }
+.card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: 0 14px 45px #00000016; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 21px 22px 0; }
+.card-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; }
+.step { display: inline-grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: #203b35; color: var(--accent); font-size: 12px; font-weight: 800; }
+.card-body { padding: 19px 22px 22px; }
+.dropzone { position: relative; display: grid; place-items: center; min-height: 190px; padding: 24px; border: 1px dashed #456257; border-radius: 14px; background: #15221f; text-align: center; transition: border-color .15s, background .15s; }
+.dropzone.dragging { border-color: var(--accent); background: #1b332b; }
+.dropzone input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop-icon { display: grid; place-items: center; width: 43px; height: 43px; margin: 0 auto 12px; border-radius: 12px; background: #233d35; color: var(--accent); font-size: 22px; }
+.dropzone strong { display: block; font-size: 15px; }
+.dropzone small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.file-meta { display: none; margin-top: 13px; padding: 11px 13px; border-radius: 10px; background: #1b2a38; color: #d4e2ee; font-size: 13px; overflow-wrap: anywhere; }
+.file-meta.visible { display: block; }
+.text-button { padding: 0; border: 0; background: none; color: var(--blue); font-size: 13px; }
+.settings { display: grid; gap: 16px; }
+.field-label { display: block; margin-bottom: 7px; color: #c7d4e1; font-size: 13px; font-weight: 650; }
+select { width: 100%; padding: 11px 12px; border: 1px solid #34465b; border-radius: 10px; outline: none; background: #101722; color: var(--text); }
+select:focus, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.format-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.format-option { position: relative; }
+.format-option input { position: absolute; opacity: 0; pointer-events: none; }
+.format-option span { display: grid; place-items: center; min-height: 42px; padding: 7px; border: 1px solid #34465b; border-radius: 10px; background: #101722; color: var(--muted); font-size: 12px; text-align: center; cursor: pointer; }
+.format-option input:checked + span { border-color: var(--accent-strong); background: #193a30; color: var(--accent); }
+.check-row { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid #2c3d4e; border-radius: 11px; background: #111a25; cursor: pointer; }
+.check-row input { flex: 0 0 auto; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent-strong); }
+.check-row strong { display: block; color: #dce8f2; font-size: 13px; font-weight: 650; }
+.check-row small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.convert-button { width: 100%; padding: 13px 17px; border: 0; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-weight: 800; transition: background .15s, transform .15s; }
+.convert-button:hover { background: #a4f1d3; transform: translateY(-1px); }
+.convert-button:disabled { cursor: wait; opacity: .65; transform: none; }
+.hint { margin: 11px 0 0; color: var(--muted); font-size: 12px; }
+.hint.error { color: var(--danger); }
+.hint.success { color: var(--accent); }
+.result-card { margin-top: 20px; }
+.result-empty { padding: 42px 22px; text-align: center; color: var(--muted); }
+.result-empty .empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 13px; border: 1px solid #34495a; border-radius: 14px; color: var(--blue); font-size: 22px; }
+.result-empty strong { display: block; color: #d6e2ed; }
+.result-empty p { margin: 6px 0 0; font-size: 13px; }
+.result-content { display: none; }
+.result-content.visible { display: block; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 19px 22px 0; }
+.stat { padding: 13px; border: 1px solid #2b3b4d; border-radius: 11px; background: #111a25; }
+.stat-value { display: block; color: var(--accent); font-size: 23px; font-weight: 780; letter-spacing: -.03em; }
+.stat-label { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.tabs { display: flex; gap: 5px; padding: 18px 22px 0; border-bottom: 1px solid var(--line); }
+.tab { padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 13px; }
+.tab.active { border-bottom-color: var(--accent); color: var(--accent); }
+.tab-panel { display: none; padding: 17px 22px 22px; }
+.tab-panel.active { display: block; }
+.preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.preview-toolbar span { color: var(--muted); font-size: 12px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.secondary-button { padding: 8px 11px; border: 1px solid #3a5065; border-radius: 8px; background: #1a2735; color: #d4e4ef; font-size: 12px; }
+.secondary-button:hover { border-color: var(--accent); color: var(--accent); }
+.secondary-button.primary { border-color: var(--accent-strong); background: var(--accent); color: var(--accent-ink); font-weight: 750; }
+pre.preview { max-height: 480px; overflow: auto; margin: 0; padding: 15px; border: 1px solid #2c3c4c; border-radius: 11px; background: #0d141e; color: #d7e5ef; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice { margin: 0 0 14px; padding: 11px 13px; border: 1px solid #574d32; border-radius: 10px; background: #2a2519; color: #ead5a7; font-size: 12px; }
+.notice.error { border-color: #653d43; background: #2c1c22; color: #ffc1c1; }
+.notice.success { border-color: #315b49; background: #14291f; color: #b9edcf; }
+.report-list, .change-list { display: grid; gap: 9px; }
+.report-item { padding: 12px; border: 1px solid #2d4052; border-radius: 10px; background: #111a25; font-size: 12px; }
+.report-item strong { color: #d9e8f1; }
+.report-item p { margin: 4px 0 0; color: var(--muted); }
+.change-item { padding: 12px; border: 1px solid #2d4052; border-radius: 10px; background: #111a25; font-size: 12px; }
+.change-meta { color: var(--accent); font-weight: 700; }
+.change-before, .change-after { display: grid; grid-template-columns: 60px 1fr; gap: 8px; margin-top: 8px; }
+.change-before span, .change-after span { color: var(--muted); }
+.change-before div, .change-after div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.change-after div { color: #c8f1dc; }
+.empty-tab { padding: 20px 5px; color: var(--muted); text-align: center; font-size: 13px; }
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 42px 0 30px; }
+.how-card { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #111923; }
+.how-number { color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .1em; }
+.how-card h3 { margin: 8px 0 5px; font-size: 14px; }
+.how-card p { margin: 0; color: var(--muted); font-size: 12px; }
+.footer { display: flex; justify-content: space-between; gap: 20px; padding: 22px 0 35px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.footer strong { color: #c8d7e3; }
+.ai-panel { padding: 15px; margin-bottom: 18px; border: 1px solid #315347; border-radius: 12px; background: #14231f; }
+.ai-panel h3, .rule-heading { margin: 0 0 8px; font-size: 14px; }
+.ai-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.ai-panel code { color: var(--accent); }
+.ai-cue-input { width: 100%; padding: 10px 11px; border: 1px solid #3a5065; border-radius: 9px; outline: none; background: #0e1721; color: var(--text); }
+.ai-cue-input:focus, .ai-after-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ai-actions { margin-top: 11px; }
+.ai-suggestions { margin-top: 14px; }
+.ai-accept { display: flex; align-items: center; gap: 7px; margin: 9px 0; color: #d8e8ef; font-size: 12px; cursor: pointer; }
+.ai-accept input { accent-color: var(--accent-strong); }
+.ai-after-input { width: 100%; min-height: 48px; padding: 8px; resize: vertical; border: 1px solid #3a5065; border-radius: 8px; background: #0e1721; color: #c8f1dc; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.rule-heading { margin-top: 20px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 850px) {
+  .hero, .workspace { grid-template-columns: 1fr; gap: 25px; }
+  .hero { padding-top: 30px; }
+  .privacy-card { max-width: none; }
+  .how { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .shell { width: min(100% - 24px, 1180px); }
+  .topbar { padding: 17px 0; }
+  .local-pill { font-size: 10px; padding: 6px 8px; }
+  h1 { font-size: 39px; }
+  .hero-copy { font-size: 15px; }
+  .card-head, .card-body, .tab-panel { padding-left: 16px; padding-right: 16px; }
+  .format-options { grid-template-columns: 1fr; }
+  .two-fields { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: 1fr 1fr 1fr; padding-left: 16px; padding-right: 16px; }
+  .stat { padding: 10px 8px; }
+  .stat-value { font-size: 20px; }
+  .tabs { padding-left: 16px; padding-right: 16px; overflow-x: auto; }
+  .footer { display: block; }
+  .footer span { display: block; margin-top: 8px; }
+}
+
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">⌁</span><span>LocalSub</span></div>
+      <span class="local-pill"><span class="dot" aria-hidden="true"></span>Local conversion · opt-in AI</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">ASS → SRT · local conversion</p>
+          <h1 id="page-title">Convert locally.<br>Review every word.</h1>
+          <p class="hero-copy">Convert ASS or SSA subtitles in your browser, then optionally request AI suggestions for only the cues you select. Every suggestion stays reviewable.</p>
+        </div>
+        <aside class="privacy-card" aria-label="Privacy summary">
+          <h2>Local conversion. Opt-in AI.</h2>
+          <p>Conversion stays in your browser. Only cues you explicitly select may be sent to the AI proxy for humanization.</p>
+          <ul class="privacy-list">
+            <li>Conversion stays local</li>
+            <li>AI only after cue selection</li>
+            <li>API key stays server-side</li>
+          </ul>
+        </aside>
+      </section>
+
+      <section class="workspace" aria-label="Subtitle conversion workspace">
+        <section class="card" aria-labelledby="source-title">
+          <div class="card-head">
+            <h2 class="card-title" id="source-title"><span class="step">1</span>Choose your subtitle</h2>
+          </div>
+          <div class="card-body">
+            <div class="dropzone" id="dropzone">
+              <input id="file-input" type="file" accept=".ass,.ssa,.txt,text/plain" aria-label="Choose an ASS or SSA subtitle file">
+              <div>
+                <div class="drop-icon" aria-hidden="true">⇧</div>
+                <strong>Drop an .ass or .ssa file here</strong>
+                <small>or click to browse · up to your device’s memory</small>
+              </div>
+            </div>
+            <div class="file-meta" id="file-meta" aria-live="polite"></div>
+            <p class="hint" id="source-message" aria-live="polite">Your source file is never modified.</p>
+            <div class="button-row" style="margin-top:12px">
+              <button class="text-button" id="sample" type="button">Try a small sample →</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="settings-title">
+          <div class="card-head">
+            <h2 class="card-title" id="settings-title"><span class="step">2</span>Set the conversion</h2>
+          </div>
+          <div class="card-body">
+            <div class="settings">
+              <div>
+                <span class="field-label">SRT output</span>
+                <div class="format-options" role="radiogroup" aria-label="SRT output format">
+                  <label class="format-option"><input type="radio" name="format" value="html" checked><span>Styled SRT</span></label>
+                  <label class="format-option"><input type="radio" name="format" value="plain"><span>Plain SRT</span></label>
+                  <label class="format-option"><input type="radio" name="format" value="keep-ass"><span>Keep ASS tags</span></label>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="position-mode">Positioning prefixes</label>
+                <select id="position-mode">
+                  <option value="preserve">Preserve positioning prefixes</option>
+                  <option value="none">Strip ASS positioning</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="overlap-scope">Overlap scope</label>
+                <select id="overlap-scope">
+                  <option value="dialogue">Dialogue cues only (default)</option>
+                  <option value="all-readable">All readable cues</option>
+                </select>
+              </div>
+              <label class="check-row" for="overlap-only">
+                <input id="overlap-only" type="checkbox" checked>
+                <span><strong>Top-align overlapping cues only</strong><small>No all-dialogue realignment. Non-overlapping cues keep their existing prefixes.</small></span>
+              </label>
+              <label class="check-row" for="humanize">
+                <input id="humanize" type="checkbox">
+                <span><strong>Optional conservative humanization</strong><small>Local spelling and punctuation rules only. Every change appears in a before/after review.</small></span>
+              </label>
+              <div class="two-fields">
+                <label class="check-row" for="color-tags">
+                  <input id="color-tags" type="checkbox" checked>
+                  <span><strong>Color tags</strong><small>HTML-like SRT styling</small></span>
+                </label>
+                <label class="check-row" for="font-tags">
+                  <input id="font-tags" type="checkbox" checked>
+                  <span><strong>Font tags</strong><small>Font-family hints</small></span>
+                </label>
+              </div>
+              <p class="hint" id="format-note"></p>
+              <button class="convert-button" id="convert" type="button">Convert locally</button>
+              <p class="hint">Processing happens in this tab. The static host only serves the app files.</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="card result-card" aria-labelledby="result-title">
+        <div class="card-head">
+          <h2 class="card-title" id="result-title"><span class="step">3</span>Review & download</h2>
+        </div>
+        <div class="result-empty" id="result-empty">
+          <div class="empty-icon" aria-hidden="true">▤</div>
+          <strong>Your converted SRT will appear here.</strong>
+          <p>Preview the output, inspect overlaps, and review optional humanization before downloading.</p>
+        </div>
+        <div class="result-content" id="result-content">
+          <div class="stats" aria-label="Conversion summary">
+            <div class="stat"><span class="stat-value" id="stat-cues">0</span><span class="stat-label">readable cues</span></div>
+            <div class="stat"><span class="stat-value" id="stat-overlaps">0</span><span class="stat-label">overlap pairs retained</span></div>
+            <div class="stat"><span class="stat-value" id="stat-changes">0</span><span class="stat-label">reviewed text changes</span></div>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Conversion results">
+            <button class="tab active" type="button" role="tab" data-tab="preview" aria-selected="true">SRT preview</button>
+            <button class="tab" type="button" role="tab" data-tab="changes" aria-selected="false">Humanization log</button>
+            <button class="tab" type="button" role="tab" data-tab="report" aria-selected="false">Overlap & QA report</button>
+          </div>
+          <div class="tab-panel active" id="panel-preview" role="tabpanel">
+            <div class="preview-toolbar">
+              <span id="preview-count">No output yet</span>
+              <div class="button-row">
+                <button class="secondary-button" id="copy-output" type="button" disabled>Copy</button>
+                <button class="secondary-button" id="restore-original" type="button" hidden>Restore original</button>
+                <button class="secondary-button primary" id="download-srt" type="button" disabled>Download SRT</button>
+                <button class="secondary-button" id="download-report" type="button" disabled>Download report</button>
+              </div>
+            </div>
+            <pre class="preview" id="preview" tabindex="0"></pre>
+          </div>
+          <div class="tab-panel" id="panel-changes" role="tabpanel">
+            <section class="ai-panel" aria-labelledby="ai-title">
+              <h3 id="ai-title">Optional AI humanization</h3>
+              <p>Select only the cues you want reviewed, using numbers or ranges (for example <code>12, 14, 20–24</code>), or choose <strong>Dialogue only</strong> to include every spoken-dialogue cue while excluding lyrics, episode names/titles, Signs, and narration. Dialogue-only requests are batched and require confirmation. The AI is instructed not to rewrite the whole file, delete cues, or remove wordplay.</p>
+              <label class="check-row ai-dialogue-check" for="ai-dialogue-only">
+                <input id="ai-dialogue-only" type="checkbox">
+                <span><strong>Dialogue only</strong><small>Select all spoken dialogue; exclude lyrics, episode names/titles, Signs, and narration.</small></span>
+              </label>
+              <label class="field-label" for="ai-cue-input">Cue numbers or ranges</label>
+              <input class="ai-cue-input" id="ai-cue-input" type="text" placeholder="e.g. 12, 14, 20–24" autocomplete="off">
+              <div class="button-row ai-actions">
+                <button class="secondary-button primary" id="ai-suggest" type="button">AI suggest selected cues</button>
+                <button class="secondary-button" id="ai-apply" type="button" disabled>Create reviewed plain SRT</button>
+              </div>
+              <p class="hint" id="ai-status" aria-live="polite">Select only the cues you want reviewed. Nothing is sent until you click AI suggest.</p>
+              <p class="hint">Suggestions are never applied automatically. Applying them creates a separate plain-text reviewed copy; your original conversion remains unchanged.</p>
+              <div class="change-list ai-suggestions" id="ai-suggestions"></div>
+            </section>
+            <h3 class="rule-heading">Rule-based changes</h3>
+            <p class="notice">Rule-based and AI humanization are optional. Inspect every before/after change before applying anything.</p>
+            <div class="change-list" id="changes-list"></div>
+          </div>
+          <div class="tab-panel" id="panel-report" role="tabpanel">
+            <div class="report-list" id="report-list"></div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+        </div>
+      </section>
+
+      <section class="how" aria-label="How the local converter works">
+        <article class="how-card"><span class="how-number">01 / READ</span><h3>Parse on your device</h3><p>ASS styles, timestamps, dialogue, and override commands are read with JavaScript.</p></article>
+        <article class="how-card"><span class="how-number">02 / REVIEW</span><h3>See the exact result</h3><p>Inspect cue counts, retained overlaps, and every optional text change before export.</p></article>
+        <article class="how-card"><span class="how-number">03 / EXPORT</span><h3>Download locally</h3><p>Blob downloads create the SRT and JSON report in your browser, without a server request.</p></article>
+      </section>
+
+      <section class="card" style="padding:20px 22px;margin-bottom:28px">
+        <h2 style="margin:0 0 8px;font-size:15px">A note about player compatibility</h2>
+        <p style="margin:0;color:var(--muted);font-size:13px">Ordinary SRT cannot losslessly represent ASS fonts, sizes, effects, animation, clipping, or positioning. Styled SRT uses player-dependent HTML-like tags and optional <code>{\\an8}</code>-style prefixes. Overlap-only alignment does not remove timestamp overlaps or guarantee that a player will stop dropping simultaneous cues. AI humanization is opt-in and sends only selected cue text through the server-side proxy; suggestions require review and are never applied silently. Test the downloaded file in your destination player.</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <strong>LocalSub · local conversion + opt-in AI</strong>
+      <span>Conversion stays local · AI key stays server-side</span>
+    </footer>
+  </div>
+  <script>
+/* Local ASS -> SRT converter. No network, dependencies, or server code. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.AssSrt = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const BS = String.fromCharCode(92);
+  const WB = BS + 'b';
+  const TOP_TAG = '{' + BS + 'an8}';
+  const DEFAULT_EVENT_FORMAT = ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'];
+  const DEFAULT_STYLE_FORMAT = ['Name', 'Fontname', 'Fontsize', 'PrimaryColour', 'SecondaryColour', 'OutlineColour', 'BackColour', 'Bold', 'Italic', 'Underline', 'StrikeOut', 'ScaleX', 'ScaleY', 'Spacing', 'Angle', 'BorderStyle', 'Outline', 'Shadow', 'Alignment', 'MarginL', 'MarginR', 'MarginV', 'Encoding'];
+  const DEFAULT_DIALOGUE_STYLES = [
+    'Default', 'DefaultItalics', 'DefaultTop', 'DefaultItalicsTop',
+    'Flashback', 'FlashbackItalics', 'FlashbackTop', 'FlashbackItalicsTop',
+  ];
+  // This is the project-specific spoken-dialogue category used by the AI
+  // selector. Italic narration, lyrics, episode titles, and Signs are excluded.
+  const AI_DIALOGUE_STYLES = [
+    'Default', 'DefaultTop', 'Flashback', 'FlashbackTop',
+    'FlashbackItalics', 'FlashbackItalicsTop',
+  ];
+
+  function normalizeInput(input) {
+    return String(input || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  }
+
+  function splitFields(line, count) {
+    const values = [];
+    let start = 0;
+    for (let i = 0; i < count - 1; i += 1) {
+      const comma = line.indexOf(',', start);
+      if (comma < 0) break;
+      values.push(line.slice(start, comma));
+      start = comma + 1;
+    }
+    values.push(line.slice(start));
+    return values;
+  }
+
+  function splitFormat(line) {
+    return line.slice(line.indexOf(':') + 1).split(',').map((part) => part.trim());
+  }
+
+  function makeRow(format, values) {
+    const row = {};
+    format.forEach((key, index) => {
+      const normalized = key.toLowerCase();
+      row[normalized] = normalized === 'text' ? values[index] : String(values[index] || '').trim();
+    });
+    return row;
+  }
+
+  function parseBool(value) {
+    return ['1', '-1', 'true'].includes(String(value || '').trim().toLowerCase());
+  }
+
+  function parseAssColor(value) {
+    if (!value) return null;
+    let color = String(value).trim();
+    if (/^&h/i.test(color)) color = color.slice(2);
+    color = color.replace(/&$/, '');
+    if (!/^[0-9a-fA-F]+$/.test(color)) return null;
+    if (color.length === 8) color = color.slice(2); // Ignore ASS alpha; retain RGB.
+    if (color.length !== 6) return null;
+    return ('#' + color.slice(4, 6) + color.slice(2, 4) + color.slice(0, 2)).toUpperCase();
+  }
+
+  function parseAssTime(value) {
+    const match = String(value || '').trim().match(/^([0-9]+):([0-9]{1,2}):([0-9]{1,2})(?:[.]([0-9]+))?$/);
+    if (!match) throw new Error('Invalid ASS timestamp: ' + value);
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const seconds = Number(match[3]);
+    if (minutes > 59 || seconds > 59) throw new Error('Invalid ASS timestamp: ' + value);
+    const fraction = match[4] ? Math.round(Number('0.' + match[4]) * 1000) : 0;
+    return ((hours * 60 + minutes) * 60 + seconds) * 1000 + fraction;
+  }
+
+  function formatSrtTime(milliseconds) {
+    if (!Number.isFinite(milliseconds) || milliseconds < 0) throw new Error('Invalid subtitle time');
+    const total = Math.round(milliseconds);
+    const hours = Math.floor(total / 3600000);
+    const minutes = Math.floor((total % 3600000) / 60000);
+    const seconds = Math.floor((total % 60000) / 1000);
+    const millis = total % 1000;
+    return [hours, minutes, seconds].map((part) => String(part).padStart(2, '0')).join(':') + ',' + String(millis).padStart(3, '0');
+  }
+
+  function defaultStyle() {
+    return { name: 'Default', fontname: 'Arial', primary: '&H00FFFFFF', bold: false, italic: false, underline: false, alignment: 2 };
+  }
+
+  function matchingBrace(text, opening) {
+    let depth = 0;
+    for (let i = opening; i < text.length; i += 1) {
+      if (text[i] === '{') depth += 1;
+      if (text[i] === '}') {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  // Tokenize ASS override commands. \fn needs special handling because its
+  // argument (the font name) can itself contain alphabetic characters.
+  function tokenizeOverride(block) {
+    const commands = [];
+    let i = 0;
+    while (i < block.length) {
+      if (block[i] !== BS) {
+        i += 1;
+        continue;
+      }
+      i += 1;
+      if (i >= block.length) break;
+      if (block.slice(i, i + 2) === 'fn') {
+        i += 2;
+        const argumentStart = i;
+        while (i < block.length && block[i] !== BS) i += 1;
+        commands.push({ name: 'fn', argument: block.slice(argumentStart, i) });
+        continue;
+      }
+      const nameStart = i;
+      while (i < block.length && block[i] >= '0' && block[i] <= '9') i += 1;
+      while (i < block.length && /[a-zA-Z]/.test(block[i])) i += 1;
+      const name = block.slice(nameStart, i);
+      const argumentStart = i;
+      let depth = 0;
+      while (i < block.length) {
+        const char = block[i];
+        if (char === '(') depth += 1;
+        else if (char === ')' && depth > 0) depth -= 1;
+        else if (char === BS && depth === 0) break;
+        i += 1;
+      }
+      commands.push({ name, argument: block.slice(argumentStart, i) });
+    }
+    return commands;
+  }
+
+  function sameStyle(a, b) {
+    return a.bold === b.bold && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.fontName === b.fontName;
+  }
+
+  function parseVisible(raw, style) {
+    const initial = {
+      bold: !!style.bold,
+      italic: !!style.italic,
+      underline: !!style.underline,
+      color: parseAssColor(style.primary),
+      fontName: style.fontname || '',
+    };
+    let state = { ...initial };
+    let drawingMode = 0;
+    let sawDrawing = false;
+    let seenVisible = false;
+    const segments = [];
+    const positionCommands = [];
+
+    function addText(text) {
+      if (!text || drawingMode) return;
+      text = text.split(BS + 'N').join('\n').split(BS + 'n').join('\n').split(BS + 'h').join(' ');
+      if (!text) return;
+      seenVisible = true;
+      const previous = segments[segments.length - 1];
+      if (previous && sameStyle(previous, state)) previous.text += text;
+      else segments.push({ text, ...state });
+    }
+
+    let position = 0;
+    while (position < raw.length) {
+      if (raw[position] === '{') {
+        const closing = matchingBrace(raw, position);
+        if (closing < 0) {
+          addText(raw.slice(position));
+          break;
+        }
+        const block = raw.slice(position + 1, closing);
+        for (const command of tokenizeOverride(block)) {
+          const name = command.name.toLowerCase();
+          const argument = command.argument.trim();
+          if (name === 'b') state.bold = parseBool(argument);
+          else if (name === 'i') state.italic = parseBool(argument);
+          else if (name === 'u') state.underline = parseBool(argument);
+          else if (name === 'c' || name === '1c') {
+            const color = parseAssColor(argument);
+            if (color) state.color = color;
+          } else if (name === 'fn') state.fontName = argument || initial.fontName;
+          else if (name === 'p' && /^[0-9]+$/.test(argument)) {
+            drawingMode = Number(argument);
+            if (drawingMode > 0) sawDrawing = true;
+          } else if ((name === 'an' || name === 'pos' || name === 'move') && !seenVisible) {
+            positionCommands.push({ name, argument });
+          }
+        }
+        position = closing + 1;
+      } else {
+        let next = raw.indexOf('{', position);
+        if (next < 0) next = raw.length;
+        addText(raw.slice(position, next));
+        position = next;
+      }
+    }
+    return {
+      segments,
+      plainText: segments.map((segment) => segment.text).join(''),
+      sawDrawing,
+      positionCommands,
+    };
+  }
+
+  function makePositionPrefix(commands) {
+    const parts = [];
+    for (const command of commands) {
+      const name = command.name.toLowerCase();
+      const argument = command.argument.trim();
+      if (name === 'an' && /^[1-9]$/.test(argument)) parts.push(BS + 'an' + argument);
+      else if ((name === 'pos' || name === 'move') && /^\(-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?\)$/.test(argument)) parts.push(BS + name + argument);
+    }
+    return parts.length ? '{' + parts.join('') + '}' : '';
+  }
+
+  function parseAss(input) {
+    const text = normalizeInput(input);
+    const lines = text.split('\n');
+    const styles = {};
+    const rawEvents = [];
+    const warnings = [];
+    const skippedEvents = [];
+    const stats = { sourceDialogue: 0, comments: 0, skippedEmpty: 0, skippedDrawing: 0, skippedInvalid: 0, styles: 0 };
+    let section = '';
+    let styleFormat = null;
+    let eventFormat = null;
+
+    lines.forEach((line, lineIndex) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(';')) return;
+      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+        section = trimmed.slice(1, -1).trim().toLowerCase();
+        styleFormat = null;
+        eventFormat = null;
+        return;
+      }
+      const isStyleSection = section === 'v4+ styles' || section === 'v4 styles' || section === 'v4++ styles';
+      if (isStyleSection) {
+        if (/^Format:/i.test(trimmed)) {
+          styleFormat = splitFormat(trimmed);
+          return;
+        }
+        if (!/^Style:/i.test(trimmed)) return;
+        const format = styleFormat || DEFAULT_STYLE_FORMAT;
+        const content = line.trimStart();
+        const values = splitFields(content.slice(content.indexOf(':') + 1), format.length);
+        if (values.length !== format.length) {
+          warnings.push('Line ' + (lineIndex + 1) + ': malformed Style row; skipped.');
+          return;
+        }
+        const row = makeRow(format, values);
+        if (!row.name) return;
+        styles[row.name] = {
+          name: row.name,
+          fontname: row.fontname || 'Arial',
+          primary: row.primarycolour || '&H00FFFFFF',
+          bold: parseBool(row.bold),
+          italic: parseBool(row.italic),
+          underline: parseBool(row.underline),
+          alignment: Number(row.alignment) || 2,
+        };
+        stats.styles += 1;
+        return;
+      }
+      if (section !== 'events') return;
+      if (/^Format:/i.test(trimmed)) {
+        eventFormat = splitFormat(trimmed);
+        return;
+      }
+      const isComment = /^Comment:/i.test(trimmed);
+      const isDialogue = /^Dialogue:/i.test(trimmed);
+      if (!isComment && !isDialogue) return;
+      const format = eventFormat || DEFAULT_EVENT_FORMAT;
+      const content = line.trimStart();
+      const values = splitFields(content.slice(content.indexOf(':') + 1), format.length);
+      if (values.length !== format.length) {
+        const reason = 'malformed ' + (isComment ? 'Comment' : 'Dialogue') + ' row';
+        warnings.push('Line ' + (lineIndex + 1) + ': ' + reason + '; skipped.');
+        stats.skippedInvalid += 1;
+        if (!isComment) skippedEvents.push({ line: lineIndex + 1, type: 'invalid', reason });
+        return;
+      }
+      if (isComment) {
+        stats.comments += 1;
+        return;
+      }
+      stats.sourceDialogue += 1;
+      rawEvents.push({ row: makeRow(format, values), order: rawEvents.length, line: lineIndex + 1 });
+    });
+
+    const events = [];
+    for (const raw of rawEvents) {
+      const row = raw.row;
+      let startMs;
+      let endMs;
+      try {
+        startMs = parseAssTime(row.start);
+        endMs = parseAssTime(row.end);
+        if (endMs <= startMs) throw new Error('End time must be after start time');
+      } catch (error) {
+        warnings.push('Line ' + raw.line + ': ' + error.message + '; event skipped.');
+        stats.skippedInvalid += 1;
+        skippedEvents.push({ line: raw.line, type: 'invalid', reason: error.message });
+        continue;
+      }
+      const styleName = row.style || 'Default';
+      const style = styles[styleName] || styles.Default || defaultStyle();
+      if (!styles[styleName]) warnings.push('Line ' + raw.line + ': unknown style "' + styleName + '"; using Default style.');
+      const visible = parseVisible(row.text || '', style);
+      if (!visible.plainText.trim()) {
+        stats.skippedEmpty += 1;
+        if (visible.sawDrawing) {
+          stats.skippedDrawing += 1;
+          skippedEvents.push({ line: raw.line, type: 'drawing', reason: 'drawing-only event; no readable subtitle text' });
+        } else {
+          skippedEvents.push({ line: raw.line, type: 'empty', reason: 'event has no readable subtitle text' });
+        }
+        continue;
+      }
+      events.push({
+        uid: events.length,
+        sourceOrder: raw.order,
+        line: raw.line,
+        layer: Number(row.layer) || 0,
+        startMs,
+        endMs,
+        styleName,
+        name: row.name || '',
+        rawText: row.text || '',
+        segments: visible.segments,
+        plainText: visible.plainText,
+        sawDrawing: visible.sawDrawing,
+        positionPrefix: makePositionPrefix(visible.positionCommands),
+      });
+    }
+    return { events, warnings, stats, styles, skippedEvents };
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function escapeAttribute(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function segmentsToHtml(segments, options) {
+    return segments.map((segment) => {
+      let text = escapeHtml(segment.text);
+      const attributes = [];
+      if (options.includeColor !== false && segment.color) attributes.push('color="' + segment.color + '"');
+      if (options.includeFont !== false && segment.fontName) attributes.push('face="' + escapeAttribute(segment.fontName) + '"');
+      if (attributes.length) text = '<font ' + attributes.join(' ') + '>' + text + '</font>';
+      if (segment.underline) text = '<u>' + text + '</u>';
+      if (segment.italic) text = '<i>' + text + '</i>';
+      if (segment.bold) text = '<b>' + text + '</b>';
+      return text;
+    }).join('');
+  }
+
+  function matchCase(match, replacement) {
+    if (match === match.toUpperCase()) return replacement.toUpperCase();
+    if (match.charAt(0) === match.charAt(0).toUpperCase()) return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+    return replacement;
+  }
+
+  function humanizeText(input) {
+    let text = String(input || '');
+    const rules = [];
+    if (!text.trim()) return { text, rules };
+    const original = text;
+    text = text.split('\t').join(' ').replace(/ +/g, ' ');
+    text = text.replace(/ +([,.;:!?])/g, '$1');
+    if (text !== original) rules.push('whitespace/punctuation spacing');
+    const replacements = [
+      ['teh', 'the'], ['recieve', 'receive'], ['seperate', 'separate'],
+      ['definately', 'definitely'], ['occured', 'occurred'],
+      ['dont', "don't"], ['cant', "can't"], ['wont', "won't"],
+      ['isnt', "isn't"], ['arent', "aren't"], ['didnt', "didn't"], ['doesnt', "doesn't"],
+    ];
+    for (const [word, replacement] of replacements) {
+      const regex = new RegExp(WB + word + WB, 'gi');
+      const updated = text.replace(regex, (match) => matchCase(match, replacement));
+      if (updated !== text) {
+        rules.push(word + ' → ' + replacement);
+        text = updated;
+      }
+    }
+    const iRegex = new RegExp(WB + 'i' + WB, 'g');
+    const withCapitalI = text.replace(iRegex, 'I');
+    if (withCapitalI !== text) {
+      rules.push('standalone i → I');
+      text = withCapitalI;
+    }
+    return { text, rules };
+  }
+
+  function isDialogue(event, options) {
+    const styles = options.dialogueStyles && options.dialogueStyles.length ? options.dialogueStyles : DEFAULT_DIALOGUE_STYLES;
+    if (styles.length) return styles.includes(event.styleName);
+    return !!event.name.trim();
+  }
+
+  function findOverlaps(events) {
+    const pairs = [];
+    for (let i = 0; i < events.length; i += 1) {
+      for (let j = i + 1; j < events.length; j += 1) {
+        const a = events[i];
+        const b = events[j];
+        if (Math.min(a.endMs, b.endMs) > Math.max(a.startMs, b.startMs)) pairs.push([a.uid, b.uid]);
+      }
+    }
+    return pairs;
+  }
+
+  function convertAssToSrt(input, options) {
+    const opts = Object.assign({
+      outputStyle: 'plain', // plain | html | keep-ass
+      positionMode: 'preserve', // none | preserve
+      overlapMode: 'top-overlapping-dialogue', // retain | top-overlapping-dialogue
+      overlapScope: 'dialogue', // dialogue | all-readable
+      dialogueStyles: DEFAULT_DIALOGUE_STYLES.slice(),
+      humanize: false,
+      includeColor: true,
+      includeFont: true,
+    }, options || {});
+    if (opts.outputStyle === 'keep-ass' && opts.humanize) throw new Error('Humanization is not available with Keep ASS tags. Choose Plain or Styled SRT, or turn Humanize off.');
+    if (opts.outputStyle === 'keep-ass' && opts.overlapMode === 'top-overlapping-dialogue') throw new Error('Overlap-only top alignment is available with Plain or Styled SRT, not Keep ASS tags.');
+    const parsed = parseAss(input);
+    const events = parsed.events.slice();
+    const overlapPairs = findOverlaps(events);
+    const overlappingTargets = new Set();
+    if (opts.overlapMode === 'top-overlapping-dialogue') {
+      for (const [a, b] of overlapPairs) {
+        const eventA = events.find((event) => event.uid === a);
+        const eventB = events.find((event) => event.uid === b);
+        if (opts.overlapScope === 'all-readable') {
+          overlappingTargets.add(a);
+          overlappingTargets.add(b);
+        } else {
+          if (isDialogue(eventA, opts)) overlappingTargets.add(a);
+          if (isDialogue(eventB, opts)) overlappingTargets.add(b);
+        }
+      }
+    }
+    // Keep source event order and original uid-to-cue numbering stable.
+    const changes = [];
+    const cues = events.map((event, index) => {
+      let segments = event.segments;
+      if (opts.humanize) {
+        segments = segments.map((segment) => {
+          if (!segment.text.trim()) return segment;
+          const result = humanizeText(segment.text);
+          if (result.text !== segment.text) {
+            changes.push({ cue: event.uid + 1, before: segment.text, after: result.text, rules: result.rules });
+          }
+          return { ...segment, text: result.text };
+        });
+      }
+      const plainText = segments.map((segment) => segment.text).join('');
+      let body;
+      let prefix = '';
+      if (opts.outputStyle === 'keep-ass') body = event.rawText;
+      else {
+        body = opts.outputStyle === 'html' ? segmentsToHtml(segments, opts) : plainText;
+        if (overlappingTargets.has(event.uid)) prefix = TOP_TAG;
+        else if (opts.positionMode === 'preserve') prefix = event.positionPrefix;
+      }
+      return {
+        number: index + 1,
+        uid: event.uid,
+        startMs: event.startMs,
+        endMs: event.endMs,
+        styleName: event.styleName,
+        name: event.name,
+        aiDialogue: AI_DIALOGUE_STYLES.includes(event.styleName),
+        text: plainText,
+        body,
+        prefix,
+        payload: prefix + body,
+        overlappingTarget: overlappingTargets.has(event.uid),
+      };
+    });
+    const srt = cues.length ? cues.map((cue) => cue.number + '\n' + formatSrtTime(cue.startMs) + ' --> ' + formatSrtTime(cue.endMs) + '\n' + cue.payload).join('\n\n') + '\n\n' : '';
+    const warnings = parsed.warnings.slice();
+    if (overlapPairs.length) warnings.push(overlapPairs.length + ' overlapping cue pair(s) retained; no cues were merged, trimmed, or dropped.');
+    if (opts.humanize) warnings.push('Humanization uses conservative local rules only; review the change log before using the output.');
+    if (opts.outputStyle !== 'plain') warnings.push('HTML/ASS styling and positioning are player-dependent in SRT; exact ASS typesetting requires ASS.');
+    return {
+      srt,
+      cues,
+      warnings,
+      changes,
+      overlapPairs,
+      overlappingCues: Array.from(overlappingTargets).sort((a, b) => a - b).map((uid) => uid + 1),
+      skippedEvents: parsed.skippedEvents,
+      stats: { ...parsed.stats, outputCues: cues.length },
+    };
+  }
+
+  return {
+    parseAss,
+    convertAssToSrt,
+    parseAssTime,
+    formatSrtTime,
+    parseVisible,
+    humanizeText,
+    findOverlaps,
+    TOP_TAG,
+    DEFAULT_DIALOGUE_STYLES,
+    AI_DIALOGUE_STYLES,
+  };
+});
+
+</script>
+  <script>
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    sourceText: '',
+    fileName: '',
+    result: null,
+    activeOutput: null,
+    aiSuggestions: [],
+    aiRequested: false,
+    aiBusy: false,
+    aiRequest: 0,
+  };
+  const sample = [
+    '[Script Info]',
+    'Title: Local converter sample',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Default,Arial,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1',
+    'Style: DefaultTop,Arial,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,2,0,8,20,20,20,1',
+    'Style: Narration,Arial,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1',
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    "Dialogue: 0,0:00:01.00,0:00:04.00,Narration,Alice,0,0,0,,Hello, world.",
+    'Dialogue: 0,0:00:02.00,0:00:03.00,DefaultTop,Bob,0,0,0,,This is teh overlap.',
+    'Dialogue: 0,0:00:05.00,0:00:07.00,Default,Alice,0,0,0,,This line stays put.',
+    ''
+  ].join('\n');
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function baseOutputName() {
+    return (state.fileName.replace(/\.[^.]+$/, '') || 'subtitle');
+  }
+
+  function outputName(reviewed) {
+    return baseOutputName() + (reviewed ? '-ai-reviewed.srt' : '-converted.srt');
+  }
+
+  function setNotice(message, type) {
+    const notice = $('notice');
+    notice.textContent = message || '';
+    notice.className = 'notice' + (type ? ' ' + type : '');
+    notice.hidden = !message;
+  }
+
+  function setSourceMessage(message, type) {
+    const node = $('source-message');
+    node.textContent = message || '';
+    node.className = 'hint' + (type ? ' ' + type : '');
+  }
+
+  function setAiStatus(message, type) {
+    const node = $('ai-status');
+    node.textContent = message || '';
+    node.className = 'hint' + (type ? ' ' + type : '');
+  }
+
+  function resetAi() {
+    state.aiRequest += 1;
+    state.aiSuggestions = [];
+    state.aiRequested = false;
+    state.aiBusy = false;
+    if ($('ai-dialogue-only')) $('ai-dialogue-only').checked = false;
+    if ($('ai-cue-input')) {
+      $('ai-cue-input').value = '';
+      $('ai-cue-input').disabled = false;
+    }
+    if ($('ai-suggestions')) $('ai-suggestions').replaceChildren();
+    if ($('ai-apply')) $('ai-apply').disabled = true;
+    if ($('ai-suggest')) $('ai-suggest').disabled = false;
+    setAiStatus('Select only the cues you want reviewed. Nothing is sent until you click AI suggest.', '');
+  }
+
+  function clearResult() {
+    state.result = null;
+    state.activeOutput = null;
+    resetAi();
+    $('result-content').classList.remove('visible');
+    $('result-empty').style.display = 'block';
+  }
+
+  function showFile(file) {
+    if (!file) return;
+    const name = file.name || 'selected-file.ass';
+    if (!/\.(ass|ssa|txt)$/i.test(name)) {
+      setSourceMessage('Please choose an .ass, .ssa, or .txt subtitle file.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = function () { setSourceMessage('The file could not be read. Please try again.', 'error'); };
+    reader.onload = function () {
+      state.sourceText = String(reader.result || '');
+      state.fileName = name;
+      clearResult();
+      $('file-meta').textContent = name + ' · ' + formatBytes(file.size) + ' · read locally';
+      $('file-meta').classList.add('visible');
+      setSourceMessage('Ready to convert. Conversion stays local; AI is opt-in.', 'success');
+      setNotice('', '');
+    };
+    reader.readAsText(file);
+  }
+
+  function useSample() {
+    state.sourceText = sample;
+    state.fileName = 'local-sample.ass';
+    clearResult();
+    $('file-meta').textContent = 'local-sample.ass · small demonstration · read locally';
+    $('file-meta').classList.add('visible');
+    setSourceMessage('Sample loaded. Choose a conversion and select Convert.', 'success');
+    setNotice('', '');
+  }
+
+  function selectedFormat() {
+    const checked = document.querySelector('input[name="format"]:checked');
+    return checked ? checked.value : 'html';
+  }
+
+  function updateFormatOptions() {
+    const keepAss = selectedFormat() === 'keep-ass';
+    $('overlap-only').disabled = keepAss;
+    $('overlap-scope').disabled = keepAss;
+    $('humanize').disabled = keepAss;
+    $('position-mode').disabled = keepAss;
+    $('color-tags').disabled = keepAss || selectedFormat() === 'plain';
+    $('font-tags').disabled = keepAss || selectedFormat() === 'plain';
+    if (keepAss) {
+      $('format-note').textContent = 'Keep ASS tags preserves the original override blocks. Turn this off to use overlap-only alignment or rule-based humanization.';
+    } else if (selectedFormat() === 'plain') {
+      $('format-note').textContent = 'Plain SRT contains visible text only. Positioning prefixes remain player-dependent ASS conventions.';
+    } else {
+      $('format-note').textContent = 'Styled SRT maps color, font family, bold, italic, and underline to HTML-like tags. Players may ignore them.';
+    }
+  }
+
+  function makeElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function renderChanges() {
+    const container = $('changes-list');
+    container.replaceChildren();
+    if (!state.result || !state.result.changes.length) {
+      container.appendChild(makeElement('div', 'empty-tab', state.result ? 'No rule-based humanization changes were made.' : 'Run a conversion to see changes.'));
+      return;
+    }
+    state.result.changes.forEach(function (change) {
+      const item = makeElement('div', 'change-item');
+      item.appendChild(makeElement('div', 'change-meta', 'Cue ' + change.cue + ' · rule-based: ' + change.rules.join('; ')));
+      const before = makeElement('div', 'change-before');
+      before.appendChild(makeElement('span', '', 'Before'));
+      before.appendChild(makeElement('div', '', change.before));
+      const after = makeElement('div', 'change-after');
+      after.appendChild(makeElement('span', '', 'After'));
+      after.appendChild(makeElement('div', '', change.after));
+      item.appendChild(before);
+      item.appendChild(after);
+      container.appendChild(item);
+    });
+  }
+
+  function renderReport() {
+    const container = $('report-list');
+    container.replaceChildren();
+    if (!state.result) {
+      container.appendChild(makeElement('div', 'empty-tab', 'Run a conversion to see the local report.'));
+      return;
+    }
+    const result = state.result;
+    const warnings = makeElement('div', 'report-item');
+    warnings.appendChild(makeElement('strong', '', 'Conversion report'));
+    const stats = result.stats;
+    warnings.appendChild(makeElement('p', '', stats.outputCues + ' readable cues · ' + stats.sourceDialogue + ' source Dialogue events · ' + stats.comments + ' Comments skipped · ' + stats.skippedEmpty + ' empty/drawing events skipped · ' + stats.skippedInvalid + ' invalid events skipped.'));
+    container.appendChild(warnings);
+    (result.skippedEvents || []).slice(0, 40).forEach(function (skipped) {
+      const item = makeElement('div', 'report-item');
+      item.appendChild(makeElement('strong', '', 'ASS line ' + skipped.line + ' · ' + skipped.type + ' event skipped'));
+      item.appendChild(makeElement('p', '', skipped.reason));
+      container.appendChild(item);
+    });
+    if ((result.skippedEvents || []).length > 40) {
+      container.appendChild(makeElement('div', 'report-item', 'The downloadable JSON report contains all skipped-event line details.'));
+    }
+    result.warnings.forEach(function (warning) {
+      const item = makeElement('div', 'report-item');
+      item.appendChild(makeElement('strong', '', 'Note'));
+      item.appendChild(makeElement('p', '', warning));
+      container.appendChild(item);
+    });
+    const overlapHeading = makeElement('div', 'report-item');
+    overlapHeading.appendChild(makeElement('strong', '', result.overlapPairs.length + ' overlapping cue pairs retained'));
+    overlapHeading.appendChild(makeElement('p', '', 'No cues were merged, trimmed, retimed, or reordered. Alignment alone does not remove timestamp overlaps.'));
+    container.appendChild(overlapHeading);
+    const alignment = makeElement('div', 'report-item');
+    alignment.appendChild(makeElement('strong', '', result.overlappingCues.length ? 'Top alignment selected for cue(s) ' + result.overlappingCues.join(', ') : 'No cues selected for top alignment'));
+    alignment.appendChild(makeElement('p', '', $('overlap-scope').value === 'all-readable' ? 'Scope: all readable cues involved in an overlap.' : 'Scope: dialogue cues involved in an overlap only.'));
+    container.appendChild(alignment);
+    result.overlapPairs.slice(0, 40).forEach(function (pair) {
+      const item = makeElement('div', 'report-item');
+      item.appendChild(makeElement('strong', '', 'Cue ' + (pair[0] + 1) + ' ↔ cue ' + (pair[1] + 1)));
+      const a = result.cues.find(function (cue) { return cue.uid === pair[0]; });
+      const b = result.cues.find(function (cue) { return cue.uid === pair[1]; });
+      item.appendChild(makeElement('p', '', (a ? a.styleName : 'unknown') + ' / ' + (b ? b.styleName : 'unknown') + ' · overlap retained for review'));
+      container.appendChild(item);
+    });
+    if (result.overlapPairs.length > 40) {
+      container.appendChild(makeElement('div', 'report-item', 'The downloadable JSON report contains all ' + result.overlapPairs.length + ' pairs.'));
+    }
+    if (state.aiRequested) {
+      container.appendChild(makeElement('div', 'report-item', 'AI humanization was requested for selected cues through the server-side proxy. Suggestions are not applied automatically and require review.'));
+    }
+    container.appendChild(makeElement('div', 'report-item', 'Playback limitation: SRT positioning, HTML styling, and overlapping-cue behavior depend on the destination player. This report is structural QA, not player approval.'));
+  }
+
+  function serializeCues(cues) {
+    if (!cues.length) return '';
+    return cues.map(function (cue) {
+      return cue.number + '\n' + window.AssSrt.formatSrtTime(cue.startMs) + ' --> ' + window.AssSrt.formatSrtTime(cue.endMs) + '\n' + cue.payload;
+    }).join('\n\n') + '\n\n';
+  }
+
+  function setActiveOutput(output) {
+    state.activeOutput = output;
+    $('preview').textContent = output.srt;
+    $('preview-count').textContent = (output.reviewed ? 'Reviewed plain copy · ' : '') + state.result.cues.length + ' cues · ' + output.srt.length.toLocaleString() + ' characters';
+    $('download-srt').textContent = output.reviewed ? 'Download reviewed SRT' : 'Download SRT';
+    $('restore-original').hidden = !output.reviewed;
+    $('download-srt').disabled = false;
+    $('download-report').disabled = false;
+    $('copy-output').disabled = false;
+  }
+
+  function renderResult() {
+    const result = state.result;
+    if (!result) return;
+    resetAi();
+    $('result-empty').style.display = 'none';
+    $('result-content').classList.add('visible');
+    $('stat-cues').textContent = result.cues.length;
+    $('stat-overlaps').textContent = result.overlapPairs.length;
+    $('stat-changes').textContent = result.changes.length;
+    setActiveOutput({ srt: result.srt, name: outputName(false), reviewed: false });
+    renderChanges();
+    renderReport();
+    switchTab('preview');
+    const skipped = result.stats.skippedEmpty + result.stats.skippedInvalid;
+    setNotice(skipped ? result.stats.outputCues + ' readable cues converted. ' + skipped + ' non-text or invalid event(s) were skipped and disclosed in the report; no readable cue was intentionally dropped.' : 'Conversion complete locally. Review the preview and download when ready.', skipped ? '' : 'success');
+  }
+
+  function convert() {
+    if (!state.sourceText) {
+      setSourceMessage('Choose an ASS file or load the sample first.', 'error');
+      return;
+    }
+    const button = $('convert');
+    button.disabled = true;
+    button.textContent = 'Converting locally…';
+    setNotice('', '');
+    window.setTimeout(function () {
+      try {
+        const keepAss = selectedFormat() === 'keep-ass';
+        state.result = window.AssSrt.convertAssToSrt(state.sourceText, {
+          outputStyle: selectedFormat(),
+          positionMode: $('position-mode').value,
+          overlapMode: keepAss ? 'retain' : ($('overlap-only').checked ? 'top-overlapping-dialogue' : 'retain'),
+          overlapScope: $('overlap-scope').value,
+          humanize: !keepAss && $('humanize').checked,
+          includeColor: $('color-tags').checked,
+          includeFont: $('font-tags').checked,
+        });
+        renderResult();
+      } catch (error) {
+        setNotice(error && error.message ? error.message : 'Conversion failed. Check the ASS file and try again.', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Convert locally';
+      }
+    }, 20);
+  }
+
+  function parseCueSelection(value) {
+    if (!state.result) throw new Error('Run a conversion first.');
+    const tokens = String(value || '').split(/[\s,;]+/).filter(Boolean);
+    if (!tokens.length) throw new Error('Enter cue numbers or ranges, for example 12, 14, 20–24.');
+    const selected = new Set();
+    tokens.forEach(function (token) {
+      const match = token.match(/^(\d+)(?:[-–](\d+))?$/);
+      if (!match) throw new Error('Invalid cue selection: ' + token);
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : start;
+      if (start < 1 || end < start || end > state.result.cues.length) throw new Error('Cue selection is outside this file: ' + token);
+      for (let number = start; number <= end; number += 1) selected.add(number);
+    });
+    const numbers = Array.from(selected).sort(function (a, b) { return a - b; });
+    if (numbers.length > 12) throw new Error('Select no more than 12 cues per AI request.');
+    return numbers;
+  }
+
+  function updateAiApplyButton() {
+    const count = state.aiSuggestions.filter(function (suggestion) { return suggestion.accepted; }).length;
+    $('ai-apply').disabled = state.aiBusy || count === 0;
+    $('ai-apply').textContent = count ? 'Create reviewed plain SRT (' + count + ' selected)' : 'Create reviewed plain SRT';
+  }
+
+  function renderAiSuggestions() {
+    const container = $('ai-suggestions');
+    container.replaceChildren();
+    if (!state.aiSuggestions.length) {
+      container.appendChild(makeElement('div', 'empty-tab', 'No AI suggestions to review.'));
+      updateAiApplyButton();
+      return;
+    }
+    state.aiSuggestions.forEach(function (suggestion) {
+      const item = makeElement('div', 'change-item ai-change');
+      const heading = makeElement('div', 'change-meta', 'Cue ' + suggestion.id + ' · AI suggestion');
+      item.appendChild(heading);
+      const label = makeElement('label', 'ai-accept');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !!suggestion.accepted;
+      checkbox.addEventListener('change', function () {
+        suggestion.accepted = checkbox.checked;
+        updateAiApplyButton();
+      });
+      label.appendChild(checkbox);
+      label.appendChild(document.createTextNode(' Apply this suggestion'));
+      item.appendChild(label);
+      const before = makeElement('div', 'change-before');
+      before.appendChild(makeElement('span', '', 'Before'));
+      before.appendChild(makeElement('div', '', suggestion.before));
+      item.appendChild(before);
+      const after = makeElement('div', 'change-after');
+      after.appendChild(makeElement('span', '', 'After (editable)'));
+      const textarea = document.createElement('textarea');
+      textarea.className = 'ai-after-input';
+      textarea.rows = 2;
+      textarea.value = suggestion.after;
+      textarea.addEventListener('input', function () { suggestion.after = textarea.value; });
+      after.appendChild(textarea);
+      item.appendChild(after);
+      if (suggestion.risk === 'large-shortening') item.appendChild(makeElement('p', 'notice', 'Large shortening detected. Check that the meaning and wordplay are preserved.'));
+      container.appendChild(item);
+    });
+    updateAiApplyButton();
+  }
+
+  async function fetchAiBatch(cues) {
+    const response = await fetch('/api/humanize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ cues: cues }),
+    });
+    const data = await response.json().catch(function () { return {}; });
+    if (!response.ok) throw new Error(data.error || 'The AI proxy returned an error.');
+    const allowed = new Set(cues.map(function (cue) { return cue.id; }));
+    const seen = new Set();
+    return (data.changes || []).map(function (change) {
+      const id = String(change.id);
+      const original = cues.find(function (cue) { return cue.id === id; });
+      if (!original || seen.has(id)) throw new Error('The AI proxy returned an unknown or duplicate cue.');
+      if (typeof change.after !== 'string' || !change.after.trim()) throw new Error('The AI returned an empty revised cue.');
+      seen.add(id);
+      return { id: id, before: original.text, after: change.after, risk: change.risk, accepted: false };
+    });
+  }
+
+  function requestAiSuggestions() {
+    if (!state.result) {
+      setAiStatus('Run a conversion first.', 'error');
+      return;
+    }
+    const dialogueOnly = $('ai-dialogue-only').checked;
+    let selected;
+    if (dialogueOnly) {
+      selected = state.result.cues.filter(function (cue) { return cue.aiDialogue; });
+      if (!selected.length) {
+        setAiStatus('No dialogue cues were found in this file.', 'error');
+        return;
+      }
+      const batchCount = Math.ceil(selected.length / 12);
+      const confirmed = window.confirm('Send only the ' + selected.length + ' dialogue cue(s) to the AI proxy in ' + batchCount + ' batch(es)? Lyrics, episode names/titles, Signs, and narration will not be sent. Continue?');
+      if (!confirmed) {
+        setAiStatus('Cancelled. Nothing was sent.', '');
+        return;
+      }
+    } else {
+      let numbers;
+      try {
+        numbers = parseCueSelection($('ai-cue-input').value);
+      } catch (error) {
+        setAiStatus(error.message, 'error');
+        return;
+      }
+      selected = numbers.map(function (number) { return state.result.cues[number - 1]; });
+    }
+    const requestResult = state.result;
+    const requestId = ++state.aiRequest;
+    const cues = selected.map(function (cue) {
+      return { id: String(cue.number), text: cue.text };
+    });
+    const batches = [];
+    for (let index = 0; index < cues.length; index += 12) batches.push(cues.slice(index, index + 12));
+    state.aiRequested = true;
+    state.aiBusy = true;
+    state.aiSuggestions = [];
+    renderAiSuggestions();
+    setAiStatus('Sending ' + cues.length + ' selected cue(s) in ' + batches.length + ' batch(es)…', '');
+    $('ai-suggest').disabled = true;
+    (async function () {
+      let processed = 0;
+      for (const batch of batches) {
+        if (state.result !== requestResult || state.aiRequest !== requestId) return;
+        const changes = await fetchAiBatch(batch);
+        if (state.result !== requestResult || state.aiRequest !== requestId) return;
+        state.aiSuggestions = state.aiSuggestions.concat(changes);
+        processed += batch.length;
+        renderAiSuggestions();
+        renderReport();
+        setAiStatus('Processed ' + processed + ' of ' + cues.length + ' selected cues. Review suggestions as they arrive.', '');
+      }
+      if (state.result !== requestResult || state.aiRequest !== requestId) return;
+      setAiStatus(state.aiSuggestions.length ? 'AI review complete. Nothing has been applied; select suggestions to include them.' : 'The AI found no changes in the selected cues.', state.aiSuggestions.length ? 'success' : '');
+    })().catch(function (error) {
+      if (state.aiRequest !== requestId) return;
+      renderReport();
+      setAiStatus((error.message || 'The AI request failed.') + ' Your original SRT is unchanged.', 'error');
+    }).finally(function () {
+      if (state.aiRequest === requestId) {
+        state.aiBusy = false;
+        $('ai-suggest').disabled = false;
+        updateAiApplyButton();
+      }
+    });
+  }
+
+  function applyAiSuggestions() {
+    const accepted = state.aiSuggestions.filter(function (suggestion) { return suggestion.accepted; });
+    if (!accepted.length) {
+      setAiStatus('Select at least one suggestion to apply.', 'error');
+      return;
+    }
+    if (accepted.some(function (suggestion) { return !suggestion.after.trim(); })) {
+      setAiStatus('A revised cue is empty. Edit it or leave it unselected; cues cannot be deleted.', 'error');
+      return;
+    }
+    const cues = state.result.cues.map(function (cue) { return Object.assign({}, cue); });
+    accepted.forEach(function (suggestion) {
+      const cue = cues[Number(suggestion.id) - 1];
+      if (!cue) throw new Error('Unknown cue in AI suggestion.');
+      cue.text = suggestion.after;
+      cue.body = suggestion.after;
+      cue.payload = cue.prefix + suggestion.after;
+    });
+    const reviewedSrt = serializeCues(cues);
+    setActiveOutput({ srt: reviewedSrt, name: outputName(true), reviewed: true });
+    setAiStatus('Reviewed plain copy created. The original conversion is unchanged; review the preview before downloading.', 'success');
+    switchTab('preview');
+  }
+
+  function restoreOriginal() {
+    if (!state.result) return;
+    setActiveOutput({ srt: state.result.srt, name: outputName(false), reviewed: false });
+    setAiStatus('Original conversion restored. AI suggestions remain available for review.', '');
+  }
+
+  function downloadBlob(content, type, name) {
+    const blob = new Blob([content], { type: type });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function downloadSrt() {
+    if (!state.activeOutput) return;
+    downloadBlob(state.activeOutput.srt, 'application/x-subrip;charset=utf-8', state.activeOutput.name);
+    setNotice('SRT downloaded locally as ' + state.activeOutput.name + '.', 'success');
+  }
+
+  function downloadReport() {
+    if (!state.result) return;
+    const result = state.result;
+    const report = {
+      tool: 'LocalSub ASS to SRT',
+      conversionProcessedLocally: true,
+      aiHumanization: state.aiRequested ? 'opt-in remote suggestions requested' : 'not used',
+      subtitleTextSentToAi: state.aiRequested,
+      apiKeyStoredInBrowser: false,
+      playerTested: false,
+      sourceFileName: state.fileName,
+      stats: result.stats,
+      warnings: result.warnings,
+      skippedEvents: result.skippedEvents || [],
+      overlapScope: $('overlap-scope').value,
+      overlappingCues: result.overlappingCues,
+      overlapPairs: result.overlapPairs.map(function (pair) { return [pair[0] + 1, pair[1] + 1]; }),
+      ruleBasedChanges: result.changes,
+      aiSuggestions: state.aiSuggestions,
+      reviewedPlainCopy: state.activeOutput && state.activeOutput.reviewed,
+      limitation: 'AI suggestions require review. SRT positioning, HTML styling, and overlap rendering are player-dependent. Structural conversion does not guarantee destination-player playback.'
+    };
+    downloadBlob(JSON.stringify(report, null, 2), 'application/json;charset=utf-8', outputName(false).replace(/\.srt$/, '-report.json'));
+    setNotice('Local report downloaded. The API key is not included.', 'success');
+  }
+
+  function copyOutput() {
+    if (!state.activeOutput) return;
+    const text = state.activeOutput.srt;
+    function fallback() {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); setNotice('SRT copied to the clipboard.', 'success'); }
+      catch (error) { setNotice('Clipboard access is unavailable. Use Download SRT instead.', 'error'); }
+      area.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { setNotice('SRT copied to the clipboard.', 'success'); }, fallback);
+    } else fallback();
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(function (tab) {
+      const active = tab.dataset.tab === name;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('.tab-panel').forEach(function (panel) {
+      panel.classList.toggle('active', panel.id === 'panel-' + name);
+    });
+  }
+
+  function bind() {
+    $('file-input').addEventListener('change', function (event) { showFile(event.target.files[0]); });
+    $('sample').addEventListener('click', useSample);
+    $('convert').addEventListener('click', convert);
+    $('download-srt').addEventListener('click', downloadSrt);
+    $('download-report').addEventListener('click', downloadReport);
+    $('copy-output').addEventListener('click', copyOutput);
+    $('restore-original').addEventListener('click', restoreOriginal);
+    $('ai-suggest').addEventListener('click', requestAiSuggestions);
+    $('ai-apply').addEventListener('click', applyAiSuggestions);
+    $('ai-dialogue-only').addEventListener('change', function () {
+      $('ai-cue-input').disabled = this.checked;
+      setAiStatus(this.checked ? 'All spoken-dialogue cues will be selected. Lyrics, episode names/titles, Signs, and narration are excluded.' : 'Select only the cues you want reviewed. Nothing is sent until you click AI suggest.', '');
+    });
+    document.querySelectorAll('input[name="format"]').forEach(function (input) { input.addEventListener('change', updateFormatOptions); });
+    document.querySelectorAll('.tab').forEach(function (tab) { tab.addEventListener('click', function () { switchTab(tab.dataset.tab); }); });
+    const zone = $('dropzone');
+    ['dragenter', 'dragover'].forEach(function (name) {
+      zone.addEventListener(name, function (event) { event.preventDefault(); zone.classList.add('dragging'); });
+    });
+    ['dragleave', 'drop'].forEach(function (name) {
+      zone.addEventListener(name, function (event) { event.preventDefault(); zone.classList.remove('dragging'); });
+    });
+    zone.addEventListener('drop', function (event) {
+      if (event.dataTransfer && event.dataTransfer.files.length) showFile(event.dataTransfer.files[0]);
+    });
+    updateFormatOptions();
+    resetAi();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+</script>
+</body>
+</html>
